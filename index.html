@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, touch-action: manipulation">
+    <title>A* Поиск пути</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: #0f0f1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            min-height: 100dvh;
+            padding: 8px;
+            touch-action: manipulation;
+            overflow: hidden;
+        }
+
+        .container {
+            background: #1a1a2e;
+            padding: 12px;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+            width: 100%;
+            max-width: 420px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #e94560;
+            font-size: 20px;
+            margin-bottom: 8px;
+            letter-spacing: 1px;
+        }
+
+        .canvas-wrap {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            border: 2px solid #0f3460;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #12121f;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            cursor: crosshair;
+        }
+
+        .mode-bar {
+            display: flex;
+            gap: 6px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .mode-btn {
+            flex: 1 1 auto;
+            min-width: 55px;
+            padding: 10px 6px;
+            border: 2px solid #0f3460;
+            border-radius: 10px;
+            background: #16213e;
+            color: #ccc;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+            letter-spacing: 0.5px;
+        }
+
+        .mode-btn:active {
+            transform: scale(0.95);
+        }
+        .mode-btn.active {
+            background: #e94560;
+            border-color: #e94560;
+            color: #fff;
+            box-shadow: 0 0 15px rgba(233, 69, 96, 0.5);
+        }
+
+        .action-bar {
+            display: flex;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .action-btn {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            letter-spacing: 0.5px;
+            transition: all 0.2s;
+        }
+        .action-btn:active {
+            transform: scale(0.96);
+        }
+
+        .btn-find {
+            background: #e94560;
+            color: #fff;
+        }
+        .btn-clear {
+            background: #0f3460;
+            color: #ccc;
+        }
+        .btn-reset {
+            background: #16213e;
+            color: #aaa;
+            border: 1px solid #0f3460;
+        }
+
+        .info {
+            text-align: center;
+            color: #888;
+            font-size: 11px;
+            margin-top: 8px;
+            min-height: 18px;
+            letter-spacing: 0.3px;
+        }
+
+        .legend {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-top: 6px;
+            flex-wrap: wrap;
+        }
+        .legend span {
+            font-size: 10px;
+            color: #777;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .legend .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+            display: inline-block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>A* ПОИСК ПУТИ</h1>
+
+        <div class="canvas-wrap">
+            <canvas id="canvas"></canvas>
+        </div>
+
+        <div class="mode-bar">
+            <button class="mode-btn active" data-mode="wall">🧱 Стены</button>
+            <button class="mode-btn" data-mode="start">🚩 Старт</button>
+            <button class="mode-btn" data-mode="finish">🏁 Финиш</button>
+        </div>
+
+        <div class="action-bar">
+            <button class="action-btn btn-find" id="btnFind">🔍 НАЙТИ ПУТЬ</button>
+            <button class="action-btn btn-clear" id="btnClear">🗑 ОЧИСТИТЬ</button>
+        </div>
+        <button class="action-btn btn-reset" id="btnReset" style="width:100%;margin-top:6px;">🔄 СБРОС ПОИСКА</button>
+
+        <div class="info" id="info">Рисуйте стены пальцем · Старт и финиш обязательны</div>
+
+        <div class="legend">
+            <span><span class="dot" style="background:#4ade80;"></span> Старт</span>
+            <span><span class="dot" style="background:#f87171;"></span> Финиш</span>
+            <span><span class="dot" style="background:#334155;"></span> Стена</span>
+            <span><span class="dot" style="background:#60a5fa;"></span> Путь</span>
+            <span><span class="dot" style="background:#a78bfa;"></span> Просмотрено</span>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            const infoEl = document.getElementById('info');
+
+            // Размер сетки
+            const COLS = 25;
+            const ROWS = 25;
+            let cellSize;
+
+            // Режимы
+            let mode = 'wall'; // 'wall' | 'start' | 'finish'
+
+            // Координаты старта и финиша
+            let startCell = null; // {col, row}
+            let finishCell = null; // {col, row}
+
+            // Сетка: 0 = пусто, 1 = стена
+            let grid = [];
+
+            // Результаты поиска
+            let visitedCells = new Set(); // "col,row"
+            let pathCells = new Set(); // "col,row"
+            let searchSteps = [];
+            let animationId = null;
+            let isAnimating = false;
+
+            // Инициализация сетки
+            function initGrid() {
+                grid = [];
+                for (let r = 0; r < ROWS; r++) {
+                    grid[r] = new Array(COLS).fill(0);
+                }
+            }
+
+            function resetSearchData() {
+                visitedCells.clear();
+                pathCells.clear();
+                searchSteps = [];
+                if (animationId) {
+                    cancelAnimationFrame(animationId);
+                    animationId = null;
+                }
+                isAnimating = false;
+            }
+
+            function fullReset() {
+                stopAnimation();
+                initGrid();
+                startCell = null;
+                finishCell = null;
+                resetSearchData();
+                draw();
+                updateInfo('Сетка сброшена. Поставьте старт и финиш.');
+            }
+
+            function stopAnimation() {
+                if (animationId) {
+                    cancelAnimationFrame(animationId);
+                    animationId = null;
+                }
+                isAnimating = false;
+            }
+
+            // Пересчёт размера клетки
+            function resizeCanvas() {
+                const wrap = canvas.parentElement;
+                const size = wrap.clientWidth;
+                canvas.width = size * (window.devicePixelRatio || 1);
+                canvas.height = size * (window.devicePixelRatio || 1);
+                canvas.style.width = size + 'px';
+                canvas.style.height = size + 'px';
+                cellSize = size / COLS;
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+                draw();
+            }
+
+            function cellFromEvent(e) {
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / (window.devicePixelRatio || 1) / rect.width;
+                const scaleY = canvas.height / (window.devicePixelRatio || 1) / rect.height;
+
+                let clientX, clientY;
+                if (e.touches) {
+                    clientX = e.touches[0].clientX;
+                    clientY = e.touches[0].clientY;
+                } else {
+                    clientX = e.clientX;
+                    clientY = e.clientY;
+                }
+
+                const x = (clientX - rect.left) * scaleX;
+                const y = (clientY - rect.top) * scaleY;
+                const col = Math.floor(x / cellSize);
+                const row = Math.floor(y / cellSize);
+                return { col, row };
+            }
+
+            function isInside(col, row) {
+                return col >= 0 && col < COLS && row >= 0 && row < ROWS;
+            }
+
+            function handleCellAction(col, row) {
+                if (!isInside(col, row)) return;
+
+                // Если анимация идёт — не даём рисовать
+                if (isAnimating) {
+                    updateInfo('Дождитесь окончания поиска или нажмите "Сброс поиска"');
+                    return;
+                }
+
+                stopAnimation();
+                resetSearchData();
+
+                if (mode === 'wall') {
+                    // Нельзя ставить стены на старт/финиш
+                    if (startCell && startCell.col === col && startCell.row === row) return;
+                    if (finishCell && finishCell.col === col && finishCell.row === row) return;
+                    grid[row][col] = grid[row][col] === 1 ? 0 : 1;
+                } else if (mode === 'start') {
+                    if (finishCell && finishCell.col === col && finishCell.row === row) return;
+                    if (grid[row][col] === 1) return;
+                    startCell = { col, row };
+                } else if (mode === 'finish') {
+                    if (startCell && startCell.col === col && startCell.row === row) return;
+                    if (grid[row][col] === 1) return;
+                    finishCell = { col, row };
+                }
+
+                draw();
+                updateInfoFromState();
+            }
+
+            // --- A* ---
+            function heuristic(col, row) {
+                if (!finishCell) return 0;
+                // Манхэттенское расстояние
+                return Math.abs(col - finishCell.col) + Math.abs(row - finishCell.row);
+            }
+
+            function getNeighbors(col, row) {
+                const dirs = [
+                    { dc: 0, dr: -1 },
+                    { dc: 1, dr: 0 },
+                    { dc: 0, dr: 1 },
+                    { dc: -1, dr: 0 },
+                ];
+                const result = [];
+                for (const d of dirs) {
+                    const nc = col + d.dc;
+                    const nr = row + d.dr;
+                    if (isInside(nc, nr) && grid[nr][nc] === 0) {
+                        result.push({ col: nc, row: nr });
+                    }
+                }
+                return result;
+            }
+
+            function aStarSearch() {
+                if (!startCell || !finishCell) {
+                    updateInfo('❌ Поставьте старт (🚩) и финиш (🏁)!');
+                    return null;
+                }
+                if (startCell.col === finishCell.col && startCell.row === finishCell.row) {
+                    updateInfo('✅ Старт и финиш совпадают!');
+                    return { visited: [], path: [startCell] };
+                }
+
+                const openSet = new Map(); // key -> {col, row, g, f, parent}
+                const closedSet = new Set();
+                const visitedOrder = [];
+
+                const startKey = `${startCell.col},${startCell.row}`;
+                openSet.set(startKey, {
+                    col: startCell.col,
+                    row: startCell.row,
+                    g: 0,
+                    f: heuristic(startCell.col, startCell.row),
+                    parent: null,
+                });
+
+                while (openSet.size > 0) {
+                    // Найти клетку с минимальным f
+                    let bestKey = null;
+                    let bestNode = null;
+                    let bestF = Infinity;
+                    for (const [key, node] of openSet) {
+                        if (node.f < bestF) {
+                            bestF = node.f;
+                            bestKey = key;
+                            bestNode = node;
+                        }
+                    }
+
+                    const current = bestNode;
+                    const currentKey = bestKey;
+                    openSet.delete(currentKey);
+
+                    // Проверка: достигли финиша?
+                    if (current.col === finishCell.col && current.row === finishCell.row) {
+                        // Восстановить путь
+                        const path = [];
+                        let node = current;
+                        while (node) {
+                            path.unshift({ col: node.col, row: node.row });
+                            node = node.parent;
+                        }
+                        return { visited: visitedOrder, path };
+                    }
+
+                    closedSet.add(currentKey);
+                    visitedOrder.push({ col: current.col, row: current.row });
+
+                    const neighbors = getNeighbors(current.col, current.row);
+                    for (const nb of neighbors) {
+                        const nbKey = `${nb.col},${nb.row}`;
+                        if (closedSet.has(nbKey)) continue;
+
+                        const tentativeG = current.g + 1;
+
+                        const existing = openSet.get(nbKey);
+                        if (existing && tentativeG >= existing.g) continue;
+
+                        openSet.set(nbKey, {
+                            col: nb.col,
+                            row: nb.row,
+                            g: tentativeG,
+                            f: tentativeG + heuristic(nb.col, nb.row),
+                            parent: current,
+                        });
+                    }
+                }
+
+                // Путь не найден
+                return { visited: visitedOrder, path: null };
+            }
+
+            function runSearch() {
+                if (isAnimating) {
+                    stopAnimation();
+                    resetSearchData();
+                    draw();
+                }
+
+                if (!startCell || !finishCell) {
+                    updateInfo('❌ Поставьте старт и финиш!');
+                    return;
+                }
+
+                resetSearchData();
+                const result = aStarSearch();
+
+                if (!result) return;
+
+                if (result.path && result.path.length === 1 &&
+                    result.path[0].col === startCell.col && result.path[0].row === startCell.row &&
+                    startCell.col === finishCell.col && startCell.row === finishCell.row) {
+                    pathCells.add(`${startCell.col},${startCell.row}`);
+                    draw();
+                    updateInfo('✅ Старт и финиш совпадают!');
+                    return;
+                }
+
+                if (result.path === null) {
+                    // Путь не найден, но показываем просмотренные клетки
+                    for (const cell of result.visited) {
+                        visitedCells.add(`${cell.col},${cell.row}`);
+                    }
+                    draw();
+                    updateInfo('❌ Путь не найден!');
+                    return;
+                }
+
+                // Анимация
+                searchSteps = result.visited;
+                const finalPath = result.path;
+                let stepIndex = 0;
+                isAnimating = true;
+
+                function animateStep() {
+                    if (stepIndex < searchSteps.length) {
+                        const cell = searchSteps[stepIndex];
+                        visitedCells.add(`${cell.col},${cell.row}`);
+                        stepIndex++;
+                        draw();
+                        updateInfo(`🔎 Поиск... шаг ${stepIndex}/${searchSteps.length}`);
+                        animationId = requestAnimationFrame(animateStep);
+                    } else {
+                        // Показать путь
+                        for (const cell of finalPath) {
+                            pathCells.add(`${cell.col},${cell.row}`);
+                        }
+                        draw();
+                        updateInfo(`✅ Путь найден! Длина: ${finalPath.length - 1} шагов`);
+                        isAnimating = false;
+                        animationId = null;
+                    }
+                }
+
+                animateStep();
+            }
+
+            // --- Отрисовка ---
+            function draw() {
+                const w = canvas.width / (window.devicePixelRatio || 1);
+                const h = canvas.height / (window.devicePixelRatio || 1);
+                ctx.clearRect(0, 0, w, h);
+
+                // Сетка
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const x = c * cellSize;
+                        const y = r * cellSize;
+                        const key = `${c},${r}`;
+
+                        // Фон
+                        if (pathCells.has(key)) {
+                            ctx.fillStyle = '#60a5fa'; // путь
+                        } else if (visitedCells.has(key)) {
+                            ctx.fillStyle = '#a78bfa'; // просмотрено
+                        } else if (grid[r][c] === 1) {
+                            ctx.fillStyle = '#334155'; // стена
+                        } else {
+                            ctx.fillStyle = '#1e1e30'; // пусто
+                        }
+                        ctx.fillRect(x, y, cellSize, cellSize);
+
+                        // Старт
+                        if (startCell && startCell.col === c && startCell.row === r) {
+                            ctx.fillStyle = '#4ade80';
+                            ctx.fillRect(x, y, cellSize, cellSize);
+                            // Флажок
+                            ctx.fillStyle = '#fff';
+                            ctx.font = `${cellSize * 0.6}px sans-serif`;
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText('🚩', x + cellSize / 2, y + cellSize / 2);
+                        }
+
+                        // Финиш
+                        if (finishCell && finishCell.col === c && finishCell.row === r) {
+                            ctx.fillStyle = '#f87171';
+                            ctx.fillRect(x, y, cellSize, cellSize);
+                            ctx.fillStyle = '#fff';
+                            ctx.font = `${cellSize * 0.6}px sans-serif`;
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText('🏁', x + cellSize / 2, y + cellSize / 2);
+                        }
+
+                        // Сетка (тонкие линии)
+                        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+                        ctx.lineWidth = 0.5;
+                        ctx.strokeRect(x, y, cellSize, cellSize);
+                    }
+                }
+            }
+
+            function updateInfo(msg) {
+                infoEl.textContent = msg;
+            }
+
+            function updateInfoFromState() {
+                if (!startCell && !finishCell) {
+                    updateInfo('Поставьте старт (🚩) и финиш (🏁)');
+                } else if (!startCell) {
+                    updateInfo('Поставьте старт (🚩)');
+                } else if (!finishCell) {
+                    updateInfo('Поставьте финиш (🏁)');
+                } else {
+                    updateInfo('Готово к поиску! Нажмите «Найти путь»');
+                }
+            }
+
+            // --- События ---
+            function onPointerDown(e) {
+                e.preventDefault();
+                const { col, row } = cellFromEvent(e);
+                handleCellAction(col, row);
+
+                // Для перетаскивания
+                canvas.setPointerCapture(e.pointerId);
+            }
+
+            function onPointerMove(e) {
+                if (e.buttons !== 1 && e.pointerType !== 'touch') return; // зажата лкм
+                e.preventDefault();
+                const { col, row } = cellFromEvent(e);
+                handleCellAction(col, row);
+            }
+
+            function onTouchMove(e) {
+                e.preventDefault();
+                const { col, row } = cellFromEvent(e);
+                handleCellAction(col, row);
+            }
+
+            // Кнопки режимов
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.mode-btn').forEach(b => b.classList
+                        .remove('active'));
+                    btn.classList.add('active');
+                    mode = btn.dataset.mode;
+                    if (isAnimating) {
+                        stopAnimation();
+                        resetSearchData();
+                        draw();
+                    }
+                    updateInfoFromState();
+                });
+            });
+
+            // Кнопки действий
+            document.getElementById('btnFind').addEventListener('click', runSearch);
+            document.getElementById('btnClear').addEventListener('click', () => {
+                stopAnimation();
+                resetSearchData();
+                draw();
+                updateInfoFromState();
+            });
+            document.getElementById('btnReset').addEventListener('click', fullReset);
+
+            // События canvas
+            canvas.addEventListener('pointerdown', onPointerDown);
+            canvas.addEventListener('pointermove', onPointerMove);
+            canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const { col, row } = cellFromEvent(e);
+                handleCellAction(col, row);
+            }, { passive: false });
+
+            // Resize
+            window.addEventListener('resize', resizeCanvas);
+            window.addEventListener('orientationchange', () => {
+                setTimeout(resizeCanvas, 200);
+            });
+
+            // Старт
+            initGrid();
+            resizeCanvas();
+            updateInfoFromState();
+
+            // Предустановка для демо
+            startCell = { col: 2, row: 2 };
+            finishCell = { col: 21, row: 21 };
+            // Несколько стен для примера
+            const demoWalls = [
+                [5, 5],
+                [5, 6],
+                [5, 7],
+                [5, 8],
+                [6, 8],
+                [7, 8],
+                [8, 8],
+                [15, 3],
+                [15, 4],
+                [15, 5],
+                [15, 6],
+                [15, 7],
+                [10, 15],
+                [11, 15],
+                [12, 15],
+                [13, 15],
+                [14, 15],
+                [18, 12],
+                [18, 13],
+                [18, 14],
+                [18, 15],
+                [19, 15],
+                [20, 15],
+            ];
+            demoWalls.forEach(([r, c]) => {
+                if (isInside(c, r) && !(startCell && startCell.col === c && startCell.row ===
+                        r) && !(finishCell && finishCell.col === c && finishCell.row === r)) {
+                    grid[r][c] = 1;
+                }
+            });
+            draw();
+            updateInfo('Демо-карта готова. Нажмите «Найти путь»');
+        })();
+    </script>
+</body>
+</html>
